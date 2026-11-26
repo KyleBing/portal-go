@@ -1,6 +1,6 @@
 # 更新记录
 
-## 未发布
+## v1.6.1 `2026-11-26`
 
 - **密码管理** `/password-vault/*`：新增 `password_vault` 表（迁移 012），密码 AES-256-GCM 加密存储，密钥 `PASSWORD_VAULT_SECRET`（回退 `JWT_SECRET`）；注销账号时一并删除
 
