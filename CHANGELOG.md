@@ -1,5 +1,9 @@
 # 更新记录
 
+## 未发布
+
+- **密码管理** `/password-vault/*`：新增 `password_vault` 表（迁移 012），密码 AES-256-GCM 加密存储，密钥 `PASSWORD_VAULT_SECRET`（回退 `JWT_SECRET`）；注销账号时一并删除
+
 ## v1.6.0 `2026-11-20`
 
 - 天气改为**和风官方路径透传**：`GET /portal/v7/*`、`/geo/*`、`/weather/v1/*`、`/airquality/*`、`/weatheralert/*`、`/solarradiation/*`（query 原样转发）

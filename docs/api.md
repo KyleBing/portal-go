@@ -60,6 +60,7 @@
 | [账单](#账单-bill) | `/bill` | 解析 `category=bill` 日记 |
 | [支付宝账单导入](#支付宝账单导入-bill-import) | `/bill-import` | 上传 CSV、别名、写入日记账单 |
 | [银行卡](#银行卡-bank-card) | `/bank-card` | 固定标题日记内容 |
+| [密码管理](#密码管理-password-vault) | `/password-vault` | 账号密码条目，服务端加密存储 |
 | [二维码](#二维码-qr) | `/qr-front` `/qr-manager` | 车贴二维码 |
 | [地图路线](#地图路线-map-route) | `/map-route` | 路线 |
 | [地图标点](#地图标点-map-pointer) | `/map-pointer` | 标点 |
@@ -248,6 +249,20 @@ Manager 菜单：**日记 → 支付宝账单**（`#/diary/bill-import`）。
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
 | GET | `/bank-card` | A | 标题为「我的银行卡列表」的日记 `content` |
+
+---
+
+## 密码管理 `/password-vault`
+
+表 `password_vault`（迁移 `012_password_vault.sql`）。密码以 AES-256-GCM 加密存储，密钥取环境变量 `PASSWORD_VAULT_SECRET`，未配置时回退 `JWT_SECRET`。**密钥变更后已有密码无法解密**，生产环境建议单独配置且不再更换。
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|------|------|------|------|
+| GET | `/password-vault/list` | A | 当前用户全部条目，不含密码，`has_password` 表示是否已存密码 |
+| GET | `/password-vault/detail?id=` | A | 单条详情，含解密后的 `password` |
+| POST | `/password-vault/add` | A | Body：`name`（必填）`website` `username` `password` `group_name` `note` |
+| PUT | `/password-vault/modify` | A | Body 同上 + `id`；不传 `password` 字段则保留原密码 |
+| DELETE | `/password-vault/delete` | A | Body：`{ "id": 1 }` |
 
 ---
 

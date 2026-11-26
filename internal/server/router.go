@@ -17,6 +17,7 @@ import (
 	"github.com/KyleBing/portal-go/internal/invitation"
 	"github.com/KyleBing/portal-go/internal/mappointer"
 	"github.com/KyleBing/portal-go/internal/maproute"
+	"github.com/KyleBing/portal-go/internal/passwordvault"
 	"github.com/KyleBing/portal-go/internal/payqr"
 	"github.com/KyleBing/portal-go/internal/qr"
 	"github.com/KyleBing/portal-go/internal/regapply"
@@ -105,6 +106,7 @@ func registerAll(rg *gin.RouterGroup) {
 	applecatalog.Register(rg.Group("/apple-catalog"))
 	category.Register(rg.Group("/diary-category"))
 	bankcard.Register(rg.Group("/bank-card"))
+	passwordvault.Register(rg.Group("/password-vault"))
 	bill.Register(rg.Group("/bill"))
 	billimport.Register(rg.Group("/bill-import"))
 
