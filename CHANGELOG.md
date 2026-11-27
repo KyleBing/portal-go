@@ -1,5 +1,17 @@
 # 更新记录
 
+## v1.6.4 `2026-11-27`
+
+- **密码管理**：新增 `DELETE /password-vault/batch-delete`、`PUT /password-vault/batch-group` 批量删除与改分组
+
+## v1.6.3 `2026-11-27`
+
+- **密码管理**：新增 `POST /password-vault/import`，批量导入密码条目（配合 Google / Chrome CSV）
+
+## v1.6.2 `2026-11-27`
+
+- **密码管理**：新增 `GET /password-vault/reveal-all`，一次返回当前用户全部已存密码的 `{ id, password }` 列表
+
 ## v1.6.1 `2026-11-26`
 
 - **密码管理** `/password-vault/*`：新增 `password_vault` 表（迁移 012），密码 AES-256-GCM 加密存储，密钥 `PASSWORD_VAULT_SECRET`（回退 `JWT_SECRET`）；注销账号时一并删除

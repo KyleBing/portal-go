@@ -260,9 +260,13 @@ Manager 菜单：**日记 → 支付宝账单**（`#/diary/bill-import`）。
 |------|------|------|------|
 | GET | `/password-vault/list` | A | 当前用户全部条目，不含密码，`has_password` 表示是否已存密码 |
 | GET | `/password-vault/detail?id=` | A | 单条详情，含解密后的 `password` |
+| GET | `/password-vault/reveal-all` | A | 批量解密当前用户全部已存密码，返回 `[{ id, password }, ...]` |
 | POST | `/password-vault/add` | A | Body：`name`（必填）`website` `username` `password` `group_name` `note` |
+| POST | `/password-vault/import` | A | Body：`items`（条目数组，单次最多 2000）`group_name?`（默认分组）；返回 `{ imported, skipped }` |
 | PUT | `/password-vault/modify` | A | Body 同上 + `id`；不传 `password` 字段则保留原密码 |
+| PUT | `/password-vault/batch-group` | A | Body：`{ ids, group_name }`；空 `group_name` 表示未分组；返回 `{ updated }` |
 | DELETE | `/password-vault/delete` | A | Body：`{ "id": 1 }` |
+| DELETE | `/password-vault/batch-delete` | A | Body：`{ ids }`；返回 `{ deleted }` |
 
 ---
 

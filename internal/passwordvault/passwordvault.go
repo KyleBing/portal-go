@@ -52,10 +52,17 @@ const listColumns = `id, name, website, username, group_name, note, date_create,
 func Register(r *gin.RouterGroup) {
 	r.GET("/list", handleList)
 	r.GET("/detail", handleDetail)
+	r.GET("/reveal-all", handleRevealAll)
 	r.POST("/add", handleAdd)
+	r.POST("/import", handleImport)
 	r.PUT("/modify", handleModify)
+	r.PUT("/batch-group", handleBatchGroup)
 	r.DELETE("/delete", handleDelete)
+	r.DELETE("/batch-delete", handleBatchDelete)
 }
+
+// 单次批量导入上限，避免超大请求拖垮解密/写入
+const importMaxItems = 2000
 
 // vaultKey 加密密钥：优先 PASSWORD_VAULT_SECRET，未配置时回退 JWT_SECRET。
 // 注意：密钥变更后已有密文将无法解密。
@@ -236,6 +243,41 @@ func handleDetail(c *gin.Context) {
 	response.Success(c, row, "请求成功")
 }
 
+// handleRevealAll 批量解密当前用户全部已存密码，仅返回 id + password
+func handleRevealAll(c *gin.Context) {
+	user, ok := middleware.RequireUser(c)
+	if !ok {
+		return
+	}
+	diary, ok := openDB(c)
+	if !ok {
+		return
+	}
+	rows, err := apihelper.QueryMaps(diary,
+		`SELECT id, password_enc FROM `+table+`
+		 WHERE uid = ? AND password_enc IS NOT NULL AND password_enc <> ''
+		 ORDER BY id ASC`,
+		user.UID)
+	if err != nil {
+		response.Error(c, err.Error(), dataName+"批量解密失败")
+		return
+	}
+	list := make([]gin.H, 0, len(rows))
+	for _, row := range rows {
+		plain, err := decrypt(apihelper.MapStr(row, "password_enc"), user.UID)
+		if err != nil {
+			response.Error(c, err.Error(), err.Error())
+			return
+		}
+		list = append(list, gin.H{
+			"id":       apihelper.MapInt(row, "id"),
+			"password": plain,
+		})
+	}
+	util.UpdateUserLastLoginTime(user.UID)
+	response.Success(c, list, "请求成功")
+}
+
 func handleAdd(c *gin.Context) {
 	user, ok := middleware.RequireUser(c)
 	if !ok {
@@ -260,6 +302,97 @@ func handleAdd(c *gin.Context) {
 		`INSERT INTO `+table+` (uid, name, website, username, password_enc, group_name, note, date_create, date_modify)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		user.UID, form.Name, form.Website, form.Username, enc, form.GroupName, form.Note, now, now)
+}
+
+// handleImport 批量导入密码条目（如 Google 密码管理器 CSV 解析后的数据）
+// Body: { items: [{ name, website, username, password, group_name, note }, ...], group_name? }
+// group_name 作为条目未填分组时的默认值
+func handleImport(c *gin.Context) {
+	user, ok := middleware.RequireUser(c)
+	if !ok {
+		return
+	}
+	body := apihelper.Body(c)
+	rawItems, ok := body["items"].([]interface{})
+	if !ok || len(rawItems) == 0 {
+		response.Error(c, "", "请提供要导入的条目 items")
+		return
+	}
+	if len(rawItems) > importMaxItems {
+		response.Error(c, "", fmt.Sprintf("单次最多导入 %d 条", importMaxItems))
+		return
+	}
+	defaultGroup := strings.TrimSpace(apihelper.S(body, "group_name"))
+	if utf8.RuneCountInString(defaultGroup) > 50 {
+		response.Error(c, "", "默认分组长度不能超过 50 个字符")
+		return
+	}
+
+	type prepared struct {
+		form entryForm
+		enc  string
+	}
+	list := make([]prepared, 0, len(rawItems))
+	skipped := 0
+	for _, raw := range rawItems {
+		itemMap, ok := raw.(map[string]interface{})
+		if !ok {
+			skipped++
+			continue
+		}
+		form, err := readForm(itemMap)
+		if err != nil {
+			skipped++
+			continue
+		}
+		if form.GroupName == "" {
+			form.GroupName = defaultGroup
+		}
+		enc, err := encrypt(form.Password, user.UID)
+		if err != nil {
+			response.Error(c, err.Error(), dataName+"加密失败")
+			return
+		}
+		list = append(list, prepared{form: form, enc: enc})
+	}
+	if len(list) == 0 {
+		response.Error(c, "", "没有可导入的有效条目")
+		return
+	}
+
+	diary, ok := openDB(c)
+	if !ok {
+		return
+	}
+	tx, err := diary.Begin()
+	if err != nil {
+		response.Error(c, err.Error(), dataName+"导入失败")
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	now := util.NowString()
+	stmt, err := tx.Prepare(`INSERT INTO ` + table + ` (uid, name, website, username, password_enc, group_name, note, date_create, date_modify)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		response.Error(c, err.Error(), dataName+"导入失败")
+		return
+	}
+	defer stmt.Close()
+
+	for _, item := range list {
+		if _, err := stmt.Exec(user.UID, item.form.Name, item.form.Website, item.form.Username,
+			item.enc, item.form.GroupName, item.form.Note, now, now); err != nil {
+			response.Error(c, err.Error(), dataName+"导入失败")
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		response.Error(c, err.Error(), dataName+"导入失败")
+		return
+	}
+	util.UpdateUserLastLoginTime(user.UID)
+	response.Success(c, gin.H{"imported": len(list), "skipped": skipped}, fmt.Sprintf("成功导入 %d 条", len(list)))
 }
 
 // handleModify 修改条目；请求体不带 password 字段时保留原密码
@@ -343,4 +476,129 @@ func handleDelete(c *gin.Context) {
 	}
 	util.UpdateUserLastLoginTime(user.UID)
 	response.Success(c, nil, "删除成功")
+}
+
+// parseBodyIDs 从请求体读取 ids 数组并去重校验
+func parseBodyIDs(body map[string]interface{}) ([]int64, error) {
+	raw, ok := body["ids"].([]interface{})
+	if !ok || len(raw) == 0 {
+		return nil, errors.New("请提供要操作的 ids")
+	}
+	if len(raw) > importMaxItems {
+		return nil, fmt.Errorf("单次最多操作 %d 条", importMaxItems)
+	}
+	seen := make(map[int64]struct{}, len(raw))
+	ids := make([]int64, 0, len(raw))
+	for _, item := range raw {
+		var id int64
+		switch v := item.(type) {
+		case float64:
+			id = int64(v)
+		case int:
+			id = int64(v)
+		case int64:
+			id = v
+		case string:
+			n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			if err != nil {
+				continue
+			}
+			id = n
+		default:
+			continue
+		}
+		if id <= 0 {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil, errors.New("没有有效的 id")
+	}
+	return ids, nil
+}
+
+func placeholders(n int) string {
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = "?"
+	}
+	return strings.Join(parts, ",")
+}
+
+// handleBatchDelete 批量删除当前用户的密码条目
+// Body: { ids: number[] }
+func handleBatchDelete(c *gin.Context) {
+	user, ok := middleware.RequireUser(c)
+	if !ok {
+		return
+	}
+	ids, err := parseBodyIDs(apihelper.Body(c))
+	if err != nil {
+		response.Error(c, "", err.Error())
+		return
+	}
+	diary, ok := openDB(c)
+	if !ok {
+		return
+	}
+	args := make([]interface{}, 0, len(ids)+1)
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	args = append(args, user.UID)
+	res, err := diary.Exec(
+		`DELETE FROM `+table+` WHERE id IN (`+placeholders(len(ids))+`) AND uid = ?`,
+		args...)
+	if err != nil {
+		response.Error(c, err.Error(), dataName+"批量删除失败")
+		return
+	}
+	deleted, _ := res.RowsAffected()
+	util.UpdateUserLastLoginTime(user.UID)
+	response.Success(c, gin.H{"deleted": deleted}, fmt.Sprintf("已删除 %d 条", deleted))
+}
+
+// handleBatchGroup 批量修改分组；group_name 为空表示未分组
+// Body: { ids: number[], group_name: string }
+func handleBatchGroup(c *gin.Context) {
+	user, ok := middleware.RequireUser(c)
+	if !ok {
+		return
+	}
+	body := apihelper.Body(c)
+	ids, err := parseBodyIDs(body)
+	if err != nil {
+		response.Error(c, "", err.Error())
+		return
+	}
+	groupName := strings.TrimSpace(apihelper.S(body, "group_name"))
+	if utf8.RuneCountInString(groupName) > 50 {
+		response.Error(c, "", "分组长度不能超过 50 个字符")
+		return
+	}
+	diary, ok := openDB(c)
+	if !ok {
+		return
+	}
+	args := make([]interface{}, 0, len(ids)+3)
+	args = append(args, groupName, util.NowString())
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	args = append(args, user.UID)
+	res, err := diary.Exec(
+		`UPDATE `+table+` SET group_name = ?, date_modify = ? WHERE id IN (`+placeholders(len(ids))+`) AND uid = ?`,
+		args...)
+	if err != nil {
+		response.Error(c, err.Error(), dataName+"批量改分组失败")
+		return
+	}
+	updated, _ := res.RowsAffected()
+	util.UpdateUserLastLoginTime(user.UID)
+	response.Success(c, gin.H{"updated": updated}, fmt.Sprintf("已更新 %d 条", updated))
 }
