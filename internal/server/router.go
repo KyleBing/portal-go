@@ -21,6 +21,7 @@ import (
 	"github.com/KyleBing/portal-go/internal/payqr"
 	"github.com/KyleBing/portal-go/internal/qr"
 	"github.com/KyleBing/portal-go/internal/regapply"
+	"github.com/KyleBing/portal-go/internal/screenplay"
 	"github.com/KyleBing/portal-go/internal/setup"
 	"github.com/KyleBing/portal-go/internal/starvenew"
 	"github.com/KyleBing/portal-go/internal/statistic"
@@ -107,6 +108,7 @@ func registerAll(rg *gin.RouterGroup) {
 	category.Register(rg.Group("/diary-category"))
 	bankcard.Register(rg.Group("/bank-card"))
 	passwordvault.Register(rg.Group("/password-vault"))
+	screenplay.Register(rg.Group("/screenplay"))
 	bill.Register(rg.Group("/bill"))
 	billimport.Register(rg.Group("/bill-import"))
 

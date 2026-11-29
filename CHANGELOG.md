@@ -1,5 +1,9 @@
 # 更新记录
 
+## v1.6.5 `2026-11-29`
+
+- **剧本** `/screenplay/*`：新增 `screenplay` 表（迁移 013），列表 / 详情 / 新增 / 修改 / 复制 / 删除；注销账号时一并删除
+
 ## v1.6.4 `2026-11-27`
 
 - **密码管理**：新增 `DELETE /password-vault/batch-delete`、`PUT /password-vault/batch-group` 批量删除与改分组

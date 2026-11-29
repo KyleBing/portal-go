@@ -61,6 +61,7 @@
 | [支付宝账单导入](#支付宝账单导入-bill-import) | `/bill-import` | 上传 CSV、别名、写入日记账单 |
 | [银行卡](#银行卡-bank-card) | `/bank-card` | 固定标题日记内容 |
 | [密码管理](#密码管理-password-vault) | `/password-vault` | 账号密码条目，服务端加密存储 |
+| [剧本](#剧本-screenplay) | `/screenplay` | 剧本写作与管理 |
 | [二维码](#二维码-qr) | `/qr-front` `/qr-manager` | 车贴二维码 |
 | [地图路线](#地图路线-map-route) | `/map-route` | 路线 |
 | [地图标点](#地图标点-map-pointer) | `/map-pointer` | 标点 |
@@ -267,6 +268,21 @@ Manager 菜单：**日记 → 支付宝账单**（`#/diary/bill-import`）。
 | PUT | `/password-vault/batch-group` | A | Body：`{ ids, group_name }`；空 `group_name` 表示未分组；返回 `{ updated }` |
 | DELETE | `/password-vault/delete` | A | Body：`{ "id": 1 }` |
 | DELETE | `/password-vault/batch-delete` | A | Body：`{ ids }`；返回 `{ deleted }` |
+
+---
+
+## 剧本 `/screenplay`
+
+表 `screenplay`（迁移 `013_screenplay.sql`）。正文 `content` 为类 Fountain 纯文本标记，由前端解析排版；`word_count` `scene_count` 由前端统计后随保存提交，用于列表展示。
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|------|------|------|------|
+| GET | `/screenplay/list` | A | 当前用户全部剧本（不含正文），按修改时间倒序 |
+| GET | `/screenplay/detail?id=` | A | 单个剧本，含 `synopsis` `contact` `content` |
+| POST | `/screenplay/add` | A | Body：`title`（必填）`author` `genre` `status`（构思/大纲/初稿/修改/定稿 或空）`logline` `synopsis` `contact` `content` `word_count` `scene_count`；返回 `{ id, date_modify }` |
+| POST | `/screenplay/duplicate` | A | Body：`{ id }`；复制一份，剧名追加「副本」，返回 `{ id }` |
+| PUT | `/screenplay/modify` | A | Body 同 add + `id`；返回 `{ id, date_modify }` |
+| DELETE | `/screenplay/delete` | A | Body：`{ "id": 1 }` |
 
 ---
 

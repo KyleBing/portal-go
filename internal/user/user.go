@@ -482,6 +482,7 @@ func handleDestroyAccount(c *gin.Context) {
 		{`delete from qrs where uid = ?`, []interface{}{user.UID}},
 		{`delete from email_tokens where uid = ?`, []interface{}{user.UID}},
 		{`delete from password_vault where uid = ?`, []interface{}{user.UID}},
+		{`delete from screenplay where uid = ?`, []interface{}{user.UID}},
 		{`update registration_applications set reviewer_uid = NULL where reviewer_uid = ?`, []interface{}{user.UID}},
 		{`delete from registration_applications where email = ?`, []interface{}{user.Email}},
 		{`delete from ` + table + ` where uid = ?`, []interface{}{user.UID}},
